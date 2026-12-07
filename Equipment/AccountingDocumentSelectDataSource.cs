@@ -54,6 +54,14 @@ public sealed class AccountingDocumentSelectDataSource : IClaySelectDataSource<D
         return rows.FirstOrDefault();
     }
 
+    /// <summary>Проверяет доступность документа перед записью, отличая сбой чтения от отсутствия.</summary>
+    public async Task<bool> IsAvailableForSaveAsync(int id, CancellationToken cancellationToken = default)
+    {
+        var rows = await _db.QueryRequiredAsync<DocumentLookup>(
+            SQLQueries.SELECT_ДокументБухУчетаПоИдентификатору, new { Id = id }, cancellationToken);
+        return rows.Any(row => row.Id == id);
+    }
+
     /// <summary>Освобождает отдельное подключение к документам.</summary>
     public void Dispose() => _db.Dispose();
 }
