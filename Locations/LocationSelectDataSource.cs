@@ -19,11 +19,11 @@ public sealed class LocationSelectDataSource : IClaySelectDataSource<LocationLoo
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = (await _db.QueryAsync<LocationLookup>(SQLQueries.SELECT_РасположенияДляВыбора, new
+        var rows = (await _db.QueryRequiredAsync<LocationLookup>(SQLQueries.SELECT_РасположенияДляВыбора, new
         {
             Search = request.SearchText,
             LimitPlusOne = request.Limit + 1,
-        })).ToList();
+        }, cancellationToken: cancellationToken)).ToList();
         cancellationToken.ThrowIfCancellationRequested();
         return new ClaySelectResult<LocationLookup>
         {
@@ -38,7 +38,7 @@ public sealed class LocationSelectDataSource : IClaySelectDataSource<LocationLoo
         if (id is null or <= 0)
             return null;
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await _db.QueryAsync<LocationLookup>(SQLQueries.SELECT_РасположениеПоИдентификатору, new { Id = id.Value });
+        var rows = await _db.QueryRequiredAsync<LocationLookup>(SQLQueries.SELECT_РасположениеПоИдентификатору, new { Id = id.Value }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
     }

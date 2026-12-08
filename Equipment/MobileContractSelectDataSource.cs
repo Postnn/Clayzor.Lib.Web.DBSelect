@@ -19,11 +19,11 @@ public sealed class MobileContractSelectDataSource : IClaySelectDataSource<Mobil
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = (await _db.QueryAsync<MobileContractLookup>(_db.FormatDistributedQuery(SQLQueries.SELECT_ДоговорыМобильнойСвязи), new
+        var rows = (await _db.QueryRequiredAsync<MobileContractLookup>(_db.FormatDistributedQuery(SQLQueries.SELECT_ДоговорыМобильнойСвязи), new
         {
             Search = request.SearchText,
             LimitPlusOne = request.Limit + 1,
-        })).ToList();
+        }, cancellationToken: cancellationToken)).ToList();
         cancellationToken.ThrowIfCancellationRequested();
         return new ClaySelectResult<MobileContractLookup>
         {
@@ -38,8 +38,8 @@ public sealed class MobileContractSelectDataSource : IClaySelectDataSource<Mobil
         if (id is null)
             return null;
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await _db.QueryAsync<MobileContractLookup>(
-            _db.FormatDistributedQuery(SQLQueries.SELECT_ДоговорМобильнойСвязиПоИдентификатору), new { Id = id.Value });
+        var rows = await _db.QueryRequiredAsync<MobileContractLookup>(
+            _db.FormatDistributedQuery(SQLQueries.SELECT_ДоговорМобильнойСвязиПоИдентификатору), new { Id = id.Value }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
     }

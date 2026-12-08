@@ -12,8 +12,8 @@ public sealed class PhoneEmployeeSelectDataSource(DbManager db) : IClaySelectDat
     public async Task<ClaySelectResult<Employee>> SearchAsync(ClaySelectSearchRequest request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await db.QueryAsync<Employee>(SQLQueries.SELECT_ТелефонСотрудникиДляВыбора,
-            new { Search = request.SearchText, LimitPlusOne = request.Limit + 1 });
+        var rows = await db.QueryRequiredAsync<Employee>(SQLQueries.SELECT_ТелефонСотрудникиДляВыбора,
+            new { Search = request.SearchText, LimitPlusOne = request.Limit + 1 }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return PhoneSelectQuery.Result(rows, request.Limit);
     }
@@ -23,7 +23,7 @@ public sealed class PhoneEmployeeSelectDataSource(DbManager db) : IClaySelectDat
     {
         if (id is null) return null;
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await db.QueryAsync<Employee>(SQLQueries.SELECT_СотрудникПоИдентификатору, new { Id = id.Value });
+        var rows = await db.QueryRequiredAsync<Employee>(SQLQueries.SELECT_СотрудникПоИдентификатору, new { Id = id.Value }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
     }

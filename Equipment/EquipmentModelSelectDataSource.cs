@@ -26,12 +26,12 @@ public sealed class EquipmentModelSelectDataSource : IClaySelectDataSource<Equip
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = (await _db.QueryAsync<EquipmentModel>(SQLQueries.SELECT_МоделиОборудованияДляВыбора, new
+        var rows = (await _db.QueryRequiredAsync<EquipmentModel>(SQLQueries.SELECT_МоделиОборудованияДляВыбора, new
         {
             EquipmentTypeId = Filter.EquipmentTypeId,
             Search = request.SearchText,
             LimitPlusOne = request.Limit + 1,
-        })).ToList();
+        }, cancellationToken: cancellationToken)).ToList();
         cancellationToken.ThrowIfCancellationRequested();
 
         return new ClaySelectResult<EquipmentModel>
@@ -47,7 +47,7 @@ public sealed class EquipmentModelSelectDataSource : IClaySelectDataSource<Equip
         if (id is null)
             return null;
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await _db.QueryAsync<EquipmentModel>(SQLQueries.SELECT_МодельОборудованияПоИдентификатору, new { Id = id.Value });
+        var rows = await _db.QueryRequiredAsync<EquipmentModel>(SQLQueries.SELECT_МодельОборудованияПоИдентификатору, new { Id = id.Value }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
     }

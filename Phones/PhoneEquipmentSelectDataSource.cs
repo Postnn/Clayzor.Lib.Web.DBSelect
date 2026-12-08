@@ -43,7 +43,7 @@ public sealed class PhoneEquipmentSelectDataSource(DbManager db) : IClaySelectDa
         parameters.Add("@Search", request.SearchText);
         parameters.Add("@LimitPlusOne", request.Limit + 1);
         PhoneFinderData.ExcludeEquipment(sql, parameters, ExcludedKeys.Select(item => item.EquipmentId));
-        var rows = await db.QueryAsync<PhoneEquipmentLookup>(sql.ToString(), parameters);
+        var rows = await db.QueryRequiredAsync<PhoneEquipmentLookup>(sql.ToString(), parameters, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return PhoneSelectQuery.Result(rows, request.Limit);
     }
@@ -53,8 +53,8 @@ public sealed class PhoneEquipmentSelectDataSource(DbManager db) : IClaySelectDa
     {
         if (id is null) return null;
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await db.QueryAsync<PhoneEquipmentLookup>(SQLQueries.SELECT_ТелефонОборудованиеПоИдентификатору,
-            new { id.EquipmentId, id.ConnectionEquipmentId });
+        var rows = await db.QueryRequiredAsync<PhoneEquipmentLookup>(SQLQueries.SELECT_ТелефонОборудованиеПоИдентификатору,
+            new { id.EquipmentId, id.ConnectionEquipmentId }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
     }

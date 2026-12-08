@@ -28,12 +28,12 @@ public sealed class AccountingDocumentSelectDataSource : IClaySelectDataSource<D
     {
         cancellationToken.ThrowIfCancellationRequested();
         var sql = _writeOff ? SQLQueries.SELECT_ДокументыСписанияБухУчета : SQLQueries.SELECT_ДокументыПоступленияБухУчета;
-        var rows = (await _db.QueryAsync<DocumentLookup>(sql, new
+        var rows = (await _db.QueryRequiredAsync<DocumentLookup>(sql, new
         {
             Search = request.SearchText,
             PersonId,
             LimitPlusOne = request.Limit + 1,
-        })).ToList();
+        }, cancellationToken: cancellationToken)).ToList();
         cancellationToken.ThrowIfCancellationRequested();
         return new ClaySelectResult<DocumentLookup>
         {
@@ -48,8 +48,8 @@ public sealed class AccountingDocumentSelectDataSource : IClaySelectDataSource<D
         if (id is null)
             return null;
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await _db.QueryAsync<DocumentLookup>(
-            SQLQueries.SELECT_ДокументБухУчетаПоИдентификатору, new { Id = id.Value });
+        var rows = await _db.QueryRequiredAsync<DocumentLookup>(
+            SQLQueries.SELECT_ДокументБухУчетаПоИдентификатору, new { Id = id.Value }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
     }

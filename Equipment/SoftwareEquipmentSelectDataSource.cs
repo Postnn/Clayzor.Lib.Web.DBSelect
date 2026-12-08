@@ -19,11 +19,11 @@ public sealed class SoftwareEquipmentSelectDataSource : IClaySelectDataSource<So
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = (await _db.QueryAsync<SoftwareEquipmentLookup>(SQLQueries.SELECT_ПрограммноеОборудование, new
+        var rows = (await _db.QueryRequiredAsync<SoftwareEquipmentLookup>(SQLQueries.SELECT_ПрограммноеОборудование, new
         {
             Search = request.SearchText,
             LimitPlusOne = request.Limit + 1,
-        })).ToList();
+        }, cancellationToken: cancellationToken)).ToList();
         cancellationToken.ThrowIfCancellationRequested();
         return new ClaySelectResult<SoftwareEquipmentLookup>
         {
@@ -38,8 +38,8 @@ public sealed class SoftwareEquipmentSelectDataSource : IClaySelectDataSource<So
         if (id is null)
             return null;
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await _db.QueryAsync<SoftwareEquipmentLookup>(
-            SQLQueries.SELECT_ПрограммноеОборудованиеПоИдентификатору, new { Id = id.Value });
+        var rows = await _db.QueryRequiredAsync<SoftwareEquipmentLookup>(
+            SQLQueries.SELECT_ПрограммноеОборудованиеПоИдентификатору, new { Id = id.Value }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
     }

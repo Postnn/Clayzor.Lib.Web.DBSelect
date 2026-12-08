@@ -49,7 +49,7 @@ public sealed class PhoneDirectorySelectDataSource(DbManager db) : IClaySelectDa
         parameters.Add("@LimitPlusOne", request.Limit + 1);
         PhoneSelectQuery.Exclude(sql, parameters, "P.КодТелефонногоНомера", ExcludedIds);
         sql.Append(" ORDER BY Телефон");
-        var rows = await db.QueryAsync<PhoneDirectoryItem>(sql.ToString(), parameters);
+        var rows = await db.QueryRequiredAsync<PhoneDirectoryItem>(sql.ToString(), parameters, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return PhoneSelectQuery.Result(rows, request.Limit);
     }
@@ -59,7 +59,7 @@ public sealed class PhoneDirectorySelectDataSource(DbManager db) : IClaySelectDa
     {
         if (id is null) return null;
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await db.QueryAsync<PhoneDirectoryItem>(SQLQueries.SELECT_ТелефонСправочныйПоИдентификатору, new { Id = id.Value });
+        var rows = await db.QueryRequiredAsync<PhoneDirectoryItem>(SQLQueries.SELECT_ТелефонСправочныйПоИдентификатору, new { Id = id.Value }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
     }

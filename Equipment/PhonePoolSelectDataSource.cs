@@ -19,11 +19,11 @@ public sealed class PhonePoolSelectDataSource : IClaySelectDataSource<PhonePoolL
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = (await _db.QueryAsync<PhonePoolLookup>(SQLQueries.SELECT_ПулыТелефоновДляВыбора, new
+        var rows = (await _db.QueryRequiredAsync<PhonePoolLookup>(SQLQueries.SELECT_ПулыТелефоновДляВыбора, new
         {
             Search = request.SearchText,
             LimitPlusOne = request.Limit + 1,
-        })).ToList();
+        }, cancellationToken: cancellationToken)).ToList();
         cancellationToken.ThrowIfCancellationRequested();
         return new ClaySelectResult<PhonePoolLookup>
         {
@@ -38,8 +38,8 @@ public sealed class PhonePoolSelectDataSource : IClaySelectDataSource<PhonePoolL
         if (id is null)
             return null;
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await _db.QueryAsync<PhonePoolLookup>(
-            SQLQueries.SELECT_ПулТелефоновПоИдентификатору, new { Id = id.Value });
+        var rows = await _db.QueryRequiredAsync<PhonePoolLookup>(
+            SQLQueries.SELECT_ПулТелефоновПоИдентификатору, new { Id = id.Value }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
     }

@@ -19,13 +19,13 @@ public sealed class PersonSelectDataSource : IClaySelectDataSource<PersonLookup,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = (await _db.QueryStoredProcAsync<PersonLookup>(SQLQueries.SP_Лица_Поиск, new
+        var rows = (await _db.QueryRequiredStoredProcAsync<PersonLookup>(SQLQueries.SP_Лица_Поиск, new
         {
             Search = request.SearchText,
             PersonWhereSearch = 1,
             PersonHowSearch = 1,
             PersonSelectTop = request.Limit + 1,
-        })).ToList();
+        }, cancellationToken: cancellationToken)).ToList();
         cancellationToken.ThrowIfCancellationRequested();
         return new ClaySelectResult<PersonLookup>
         {
@@ -40,7 +40,7 @@ public sealed class PersonSelectDataSource : IClaySelectDataSource<PersonLookup,
         if (id is null or <= 0)
             return null;
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await _db.QueryAsync<PersonLookup>(SQLQueries.SELECT_ЛицоПоИдентификатору, new { Id = id.Value });
+        var rows = await _db.QueryRequiredAsync<PersonLookup>(SQLQueries.SELECT_ЛицоПоИдентификатору, new { Id = id.Value }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
     }
