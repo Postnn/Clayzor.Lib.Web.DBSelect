@@ -25,13 +25,13 @@ public class DocumentSelectDataSource : IClaySelectDataSource<DocumentLookup, in
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = (await _db.QueryAsync<DocumentLookup>(SQLQueries.SELECT_ДокументыДляВыбора, new
+        var rows = (await _db.QueryRequiredAsync<DocumentLookup>(SQLQueries.SELECT_ДокументыДляВыбора, new
         {
             Search = request.SearchText,
             PersonId,
             DocumentTypeId,
             LimitPlusOne = request.Limit + 1,
-        })).ToList();
+        }, cancellationToken: cancellationToken)).ToList();
         cancellationToken.ThrowIfCancellationRequested();
         return new ClaySelectResult<DocumentLookup>
         {
@@ -46,7 +46,7 @@ public class DocumentSelectDataSource : IClaySelectDataSource<DocumentLookup, in
         if (id is null or <= 0)
             return null;
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await _db.QueryAsync<DocumentLookup>(SQLQueries.SELECT_ДокументПоИдентификатору, new { Id = id.Value });
+        var rows = await _db.QueryRequiredAsync<DocumentLookup>(SQLQueries.SELECT_ДокументПоИдентификатору, new { Id = id.Value }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
     }

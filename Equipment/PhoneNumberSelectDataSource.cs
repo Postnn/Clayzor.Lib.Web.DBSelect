@@ -48,7 +48,7 @@ public sealed class PhoneNumberSelectDataSource : IClaySelectDataSource<PhoneNum
         parameters.Add("@LimitPlusOne", request.Limit + 1);
         var sql = new StringBuilder(SQLQueries.SELECT_ТелефонныеНомераДляВыбора);
         PhoneNumberQuery.AddExcludedIds(sql, parameters, ExcludedPhoneIds);
-        var rows = (await _db.QueryAsync<PhoneNumberLookup>(sql.ToString(), parameters)).ToList();
+        var rows = (await _db.QueryRequiredAsync<PhoneNumberLookup>(sql.ToString(), parameters, cancellationToken: cancellationToken)).ToList();
         cancellationToken.ThrowIfCancellationRequested();
         return new ClaySelectResult<PhoneNumberLookup>
         {
@@ -63,8 +63,8 @@ public sealed class PhoneNumberSelectDataSource : IClaySelectDataSource<PhoneNum
         if (id is null)
             return null;
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await _db.QueryAsync<PhoneNumberLookup>(
-            SQLQueries.SELECT_ТелефонныйНомерПоИдентификатору, new { Id = id.Value });
+        var rows = await _db.QueryRequiredAsync<PhoneNumberLookup>(
+            SQLQueries.SELECT_ТелефонныйНомерПоИдентификатору, new { Id = id.Value }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
     }

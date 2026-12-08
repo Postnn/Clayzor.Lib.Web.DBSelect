@@ -23,11 +23,11 @@ public sealed class EmployeeSelectDataSource : IClaySelectDataSource<Employee, i
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = (await _db.QueryAsync<Employee>(SQLQueries.SELECT_СотрудникиДляВыбора, new
+        var rows = (await _db.QueryRequiredAsync<Employee>(SQLQueries.SELECT_СотрудникиДляВыбора, new
         {
             Search = request.SearchText,
             LimitPlusOne = request.Limit + 1,
-        })).ToList();
+        }, cancellationToken: cancellationToken)).ToList();
         cancellationToken.ThrowIfCancellationRequested();
 
         return new ClaySelectResult<Employee>
@@ -43,7 +43,7 @@ public sealed class EmployeeSelectDataSource : IClaySelectDataSource<Employee, i
         if (id is null)
             return null;
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await _db.QueryAsync<Employee>(SQLQueries.SELECT_СотрудникПоИдентификатору, new { Id = id.Value });
+        var rows = await _db.QueryRequiredAsync<Employee>(SQLQueries.SELECT_СотрудникПоИдентификатору, new { Id = id.Value }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
     }

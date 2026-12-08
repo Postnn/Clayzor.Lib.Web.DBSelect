@@ -56,7 +56,7 @@ public sealed class PhoneSocketSelectDataSource(DbManager db) : IClaySelectDataS
             sql = new StringBuilder(SQLQueries.SELECT_ТелефонРозеткиВОфисе);
         }
         sql.Append(" ORDER BY Название");
-        var rows = await db.QueryAsync<PhoneSocketLookup>(sql.ToString(), parameters);
+        var rows = await db.QueryRequiredAsync<PhoneSocketLookup>(sql.ToString(), parameters, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return PhoneSelectQuery.Result(rows, request.Limit);
     }
@@ -66,7 +66,7 @@ public sealed class PhoneSocketSelectDataSource(DbManager db) : IClaySelectDataS
     {
         if (id is null) return null;
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await db.QueryAsync<PhoneSocketLookup>(SQLQueries.SELECT_ТелефонРозеткаПоИдентификатору, new { Id = id.Value });
+        var rows = await db.QueryRequiredAsync<PhoneSocketLookup>(SQLQueries.SELECT_ТелефонРозеткаПоИдентификатору, new { Id = id.Value }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
     }

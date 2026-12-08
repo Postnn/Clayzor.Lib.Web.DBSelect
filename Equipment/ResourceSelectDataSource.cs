@@ -19,11 +19,11 @@ public sealed class ResourceSelectDataSource : IClaySelectDataSource<ResourceLoo
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = (await _db.QueryAsync<ResourceLookup>(SQLQueries.SELECT_РесурсыДляВыбора, new
+        var rows = (await _db.QueryRequiredAsync<ResourceLookup>(SQLQueries.SELECT_РесурсыДляВыбора, new
         {
             Search = request.SearchText,
             LimitPlusOne = request.Limit + 1,
-        })).ToList();
+        }, cancellationToken: cancellationToken)).ToList();
         cancellationToken.ThrowIfCancellationRequested();
         return new ClaySelectResult<ResourceLookup>
         {
@@ -38,7 +38,7 @@ public sealed class ResourceSelectDataSource : IClaySelectDataSource<ResourceLoo
         if (id is null or <= 0)
             return null;
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await _db.QueryAsync<ResourceLookup>(SQLQueries.SELECT_РесурсПоИдентификатору, new { Id = id.Value });
+        var rows = await _db.QueryRequiredAsync<ResourceLookup>(SQLQueries.SELECT_РесурсПоИдентификатору, new { Id = id.Value }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
     }

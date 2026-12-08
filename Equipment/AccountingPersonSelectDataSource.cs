@@ -19,11 +19,11 @@ public sealed class AccountingPersonSelectDataSource : IClaySelectDataSource<Per
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = (await _db.QueryAsync<PersonLookup>(SQLQueries.SELECT_ЛицаСБухгалтерскимУчетом, new
+        var rows = (await _db.QueryRequiredAsync<PersonLookup>(SQLQueries.SELECT_ЛицаСБухгалтерскимУчетом, new
         {
             Search = request.SearchText,
             LimitPlusOne = request.Limit + 1,
-        })).ToList();
+        }, cancellationToken: cancellationToken)).ToList();
         cancellationToken.ThrowIfCancellationRequested();
         return new ClaySelectResult<PersonLookup>
         {
@@ -38,8 +38,8 @@ public sealed class AccountingPersonSelectDataSource : IClaySelectDataSource<Per
         if (id is null)
             return null;
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await _db.QueryAsync<PersonLookup>(
-            SQLQueries.SELECT_ЛицоСБухгалтерскимУчетомПоИдентификатору, new { Id = id.Value });
+        var rows = await _db.QueryRequiredAsync<PersonLookup>(
+            SQLQueries.SELECT_ЛицоСБухгалтерскимУчетомПоИдентификатору, new { Id = id.Value }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
     }

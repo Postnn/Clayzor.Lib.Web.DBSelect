@@ -12,8 +12,8 @@ public sealed class PhoneStationSelectDataSource(DbManager db) : IClaySelectData
     public async Task<ClaySelectResult<PhoneStationLookup>> SearchAsync(ClaySelectSearchRequest request, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await db.QueryAsync<PhoneStationLookup>(SQLQueries.SELECT_ТелефонСтанцииДляВыбора,
-            new { Search = request.SearchText, LimitPlusOne = request.Limit + 1 });
+        var rows = await db.QueryRequiredAsync<PhoneStationLookup>(SQLQueries.SELECT_ТелефонСтанцииДляВыбора,
+            new { Search = request.SearchText, LimitPlusOne = request.Limit + 1 }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return PhoneSelectQuery.Result(rows, request.Limit);
     }
@@ -23,7 +23,7 @@ public sealed class PhoneStationSelectDataSource(DbManager db) : IClaySelectData
     {
         if (id is null) return null;
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = await db.QueryAsync<PhoneStationLookup>(SQLQueries.SELECT_ТелефонСтанцияПоИдентификатору, new { Id = id.Value });
+        var rows = await db.QueryRequiredAsync<PhoneStationLookup>(SQLQueries.SELECT_ТелефонСтанцияПоИдентификатору, new { Id = id.Value }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
     }
