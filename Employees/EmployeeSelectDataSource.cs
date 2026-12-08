@@ -47,4 +47,22 @@ public sealed class EmployeeSelectDataSource : IClaySelectDataSource<Employee, i
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
     }
+
+    /// <summary>Для редактора с проверкой доступности отличает отсутствие сотрудника от сбоя чтения.</summary>
+    public IClaySelectDataSource<Employee, int?> WithRequiredResolution() => new RequiredResolution(this);
+
+    private sealed class RequiredResolution(EmployeeSelectDataSource source) : IClaySelectDataSource<Employee, int?>
+    {
+        public Task<ClaySelectResult<Employee>> SearchAsync(ClaySelectSearchRequest request, CancellationToken cancellationToken = default) =>
+            source.SearchAsync(request, cancellationToken);
+
+        public async Task<Employee?> GetByIdAsync(int? id, CancellationToken cancellationToken = default)
+        {
+            if (id is null)
+                return null;
+            var rows = await source._db.QueryRequiredAsync<Employee>(
+                SQLQueries.SELECT_СотрудникПоИдентификатору, new { Id = id.Value }, cancellationToken);
+            return rows.FirstOrDefault(row => row.Id == id);
+        }
+    }
 }
