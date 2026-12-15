@@ -17,13 +17,17 @@ public sealed class EmployeeSelectDataSource : IClaySelectDataSource<Employee, i
     /// </summary>
     public EmployeeSelectDataSource(DbManager db) => _db = db;
 
+    /// <summary>Ограничить поиск работающими сотрудниками до применения ограничения выдачи.</summary>
+    public bool ActiveOnly { get; init; }
+
     /// <inheritdoc />
     public async Task<ClaySelectResult<Employee>> SearchAsync(
         ClaySelectSearchRequest request,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = (await _db.QueryRequiredAsync<Employee>(SQLQueries.SELECT_СотрудникиДляВыбора, new
+        var sql = ActiveOnly ? SQLQueries.SELECT_ActiveDeputies : SQLQueries.SELECT_СотрудникиДляВыбора;
+        var rows = (await _db.QueryRequiredAsync<Employee>(sql, new
         {
             Search = request.SearchText,
             LimitPlusOne = request.Limit + 1,

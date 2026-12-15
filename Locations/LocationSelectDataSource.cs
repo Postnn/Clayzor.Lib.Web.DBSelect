@@ -13,13 +13,16 @@ public sealed class LocationSelectDataSource : IClaySelectDataSource<LocationLoo
     /// <summary>Создаёт источник с подключением текущего Blazor circuit.</summary>
     public LocationSelectDataSource(DbManager db) => _db = db;
 
+    /// <summary>Все открытые расположения для назначения рабочего места.</summary>
+    public bool AllOpen { get; init; }
+
     /// <inheritdoc />
     public async Task<ClaySelectResult<LocationLookup>> SearchAsync(
         ClaySelectSearchRequest request,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        var rows = (await _db.QueryRequiredAsync<LocationLookup>(SQLQueries.SELECT_РасположенияДляВыбора, new
+        var rows = (await _db.QueryRequiredAsync<LocationLookup>(AllOpen ? SQLQueries.SELECT_EmployeeLocations : SQLQueries.SELECT_РасположенияДляВыбора, new
         {
             Search = request.SearchText,
             LimitPlusOne = request.Limit + 1,
