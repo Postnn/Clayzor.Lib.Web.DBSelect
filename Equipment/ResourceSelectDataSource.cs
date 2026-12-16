@@ -1,6 +1,7 @@
 using Clayzor.Lib.DALC;
 using Clayzor.Lib.Entities;
 using Clayzor.Lib.Entities.Inventory;
+using Clayzor.Lib.Entities.Resources;
 using Clayzor.Lib.Web.Controls.Components.Select;
 
 namespace Clayzor.Lib.Web.DBSelect.Equipment;
@@ -41,6 +42,19 @@ public sealed class ResourceSelectDataSource : IClaySelectDataSource<ResourceLoo
         var rows = await _db.QueryRequiredAsync<ResourceLookup>(SQLQueries.SELECT_РесурсПоИдентификатору, new { Id = id.Value }, cancellationToken: cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         return rows.FirstOrDefault();
+    }
+
+    /// <summary>Перечитывает выбор с проверкой исходных корней и организаций до передачи значения в ClaySelect.</summary>
+    public async Task<ResourceLookup?> ResolveChoiceAsync(int id, ResourceWindowScope window, CancellationToken token)
+    {
+        if (id <= 0) return null;
+        if (window.Scope.Roots.Count == 0 && window.Organisations == null)
+            return await GetByIdAsync(id, token);
+        var query = new ResourceQuery(window.Scope,
+            new ResourcePersons(window.Organisations != null, false, window.Organisations ?? []), "", false);
+        var row = await ResourceSearch.ChoiceAsync(_db, query, id, token);
+        if (row == null) return null;
+        return new ResourceLookup { Id = id, Name = string.IsNullOrEmpty(row.Name) ? $"#{id}" : row.Name };
     }
 
     /// <summary>Освобождает отдельное подключение к базе ресурсов.</summary>
