@@ -45,6 +45,19 @@ public sealed class PersonSelectDataSource : IClaySelectDataSource<PersonLookup,
         return rows.FirstOrDefault();
     }
 
+    /// <summary>Загружает один раз все доступные лица в порядке переданного списка.</summary>
+    public async Task<IReadOnlyList<PersonLookup>> GetByIdsAsync(IReadOnlyList<int> ids, CancellationToken token = default)
+    {
+        token.ThrowIfCancellationRequested();
+        var keys = ids.Distinct().ToArray();
+        if (keys.Length == 0) return [];
+        if (keys.Any(id => id <= 0)) throw new ArgumentOutOfRangeException(nameof(ids));
+        var rows = await _db.QueryRequiredAsync<PersonLookup>(SQLQueries.SELECT_PersonLookupSet,
+            new { Ids = string.Concat(keys.Select(id => $"<p id='{id}'/>")) }, token);
+        var map = rows.ToDictionary(x => x.Id);
+        return keys.Where(map.ContainsKey).Select(id => map[id]).ToArray();
+    }
+
     /// <summary>Освобождает отдельное подключение к базе справочников.</summary>
     public void Dispose() => _db.Dispose();
 }
