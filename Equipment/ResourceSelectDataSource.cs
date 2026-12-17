@@ -57,6 +57,24 @@ public sealed class ResourceSelectDataSource : IClaySelectDataSource<ResourceLoo
         return new ResourceLookup { Id = id, Name = string.IsNullOrEmpty(row.Name) ? $"#{id}" : row.Name };
     }
 
+    /// <summary>Зависимый выбор родителя с одинаковой проверкой в списке и при восстановлении.</summary>
+    public IClaySelectDataSource<ResourceLookup, int?> ForParents(ResourceScope scope, int? exclude) =>
+        new ParentSource(_db, scope, exclude);
+
+    private sealed class ParentSource(DbManager db, ResourceScope scope, int? exclude) : IClaySelectDataSource<ResourceLookup, int?>
+    {
+        /// <inheritdoc />
+        public async Task<ClaySelectResult<ResourceLookup>> SearchAsync(ClaySelectSearchRequest request, CancellationToken cancellationToken = default)
+        {
+            var rows = await ResourceNode.ParentsAsync(db, scope, exclude, request.SearchText, null, request.Limit + 1, cancellationToken);
+            return new ClaySelectResult<ResourceLookup> { Items = rows.Take(request.Limit).ToList(), HasMore = rows.Length > request.Limit };
+        }
+
+        /// <inheritdoc />
+        public async Task<ResourceLookup?> GetByIdAsync(int? id, CancellationToken cancellationToken = default) =>
+            id is not > 0 ? null : (await ResourceNode.ParentsAsync(db, scope, exclude, "", id, 1, cancellationToken)).SingleOrDefault();
+    }
+
     /// <summary>Освобождает отдельное подключение к базе ресурсов.</summary>
     public void Dispose() => _db.Dispose();
 }
