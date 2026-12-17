@@ -1,5 +1,5 @@
 using Clayzor.Lib.Entities.Resources;
-using Microsoft.AspNetCore.WebUtilities;
+using Clayzor.Lib.Web.Controls.Services;
 
 namespace Clayzor.Lib.Web.DBSelect.Equipment;
 
@@ -9,8 +9,8 @@ public sealed record ResourceWindowScope(ResourceScope Scope, int[]? Organisatio
     /// <summary>Разбирает исходный адрес без повторного декодирования и без доверия данным ответа.</summary>
     public static ResourceWindowScope Parse(Uri address)
     {
-        var query = QueryHelpers.ParseQuery(address.Query);
-        if (query.Any(x => x.Value.Count != 1)) throw new FormatException("Параметры поиска не должны повторяться.");
+        var query = ClayPageQuery.Parse(address, "ResourceRoot", "Parent", "_resourceRoot", "orgList", "_orgList",
+            "root", "ids", "searchParams", "currency", "isnotperson", "resource", "editable", "adminable");
         string? Read(string key) => query.TryGetValue(key, out var value) ? value.ToString() : null;
         if (new[] { "root", "ids", "searchParams", "currency", "isnotperson", "resource", "editable", "adminable" }.Any(query.ContainsKey))
             throw new FormatException("Неподдерживаемое ограничение формы поиска.");
