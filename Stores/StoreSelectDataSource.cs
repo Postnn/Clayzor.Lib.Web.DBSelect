@@ -23,7 +23,8 @@ public sealed class StoreSelectDataSource : IClaySelectDataSource<StoreOption,in
         _scope = Snapshot(scope);
     }
 
-    private static StoreScope Snapshot(StoreScope scope) => scope with { Ids=[..scope.Ids], Selected=[..scope.Selected] };
+    private static StoreScope Snapshot(StoreScope scope) => scope with { Ids=[..scope.Ids], Selected=[..scope.Selected],
+        Types=scope.Types?.ToArray(), Managers=scope.Managers?.ToArray() };
 
     /// <summary>Смена компании, участников или корней отменяет все предыдущие обращения.</summary>
     public void Change(StoreScope scope)
@@ -50,6 +51,7 @@ public sealed class StoreSelectDataSource : IClaySelectDataSource<StoreOption,in
     /// <inheritdoc/>
     public async Task<ClaySelectResult<StoreOption>> SearchAsync(ClaySelectSearchRequest request, CancellationToken cancellationToken = default)
     {
+        if (request.Limit is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(request.Limit));
         var rows = await ReadAsync(request.SearchText,null,request.Limit+1,cancellationToken);
         return new() { Items=rows.Take(request.Limit).ToList(), HasMore=rows.Length>request.Limit };
     }
@@ -59,7 +61,16 @@ public sealed class StoreSelectDataSource : IClaySelectDataSource<StoreOption,in
         id == null ? null : (await ReadAsync("",id,1,cancellationToken)).SingleOrDefault();
 
     /// <summary>Расширенный список с тем же обязательным фильтром.</summary>
-    public Task<StoreOption[]> ExpandAsync(string text, CancellationToken token = default) => ReadAsync(text,null,500,token);
+    public async Task<StoreOption[]> ExpandAsync(string text, CancellationToken token = default)
+    {
+        var result = await ExpandPageAsync(text,token);
+        if (result.HasMore) throw new InvalidOperationException("Найдено более 500 записей. Уточните поиск.");
+        return result.Items.ToArray();
+    }
+
+    /// <summary>До 500 записей и явный признак неполного результата.</summary>
+    public Task<ClaySelectResult<StoreOption>> ExpandPageAsync(string text, CancellationToken token = default) =>
+        SearchAsync(new() { SearchText=text, Limit=500 },token);
 
     /// <inheritdoc/>
     public void Dispose()
