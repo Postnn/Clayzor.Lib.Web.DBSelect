@@ -60,13 +60,9 @@ public sealed class StoreSelectDataSource : IClaySelectDataSource<StoreOption,in
     public async Task<StoreOption?> GetByIdAsync(int? id, CancellationToken cancellationToken = default) =>
         id == null ? null : (await ReadAsync("",id,1,cancellationToken)).SingleOrDefault();
 
-    /// <summary>Расширенный список с тем же обязательным фильтром.</summary>
-    public async Task<StoreOption[]> ExpandAsync(string text, CancellationToken token = default)
-    {
-        var result = await ExpandPageAsync(text,token);
-        if (result.HasMore) throw new InvalidOperationException("Найдено более 500 записей. Уточните поиск.");
-        return result.Items.ToArray();
-    }
+    /// <summary>Первые 500 совпадений. Массив может быть неполным. Для проверки используйте <see cref="ExpandPageAsync"/>.</summary>
+    public async Task<StoreOption[]> ExpandAsync(string text, CancellationToken token = default) =>
+        (await ReadAsync(text,null,500,token)).Take(500).ToArray();
 
     /// <summary>До 500 записей и явный признак неполного результата.</summary>
     public Task<ClaySelectResult<StoreOption>> ExpandPageAsync(string text, CancellationToken token = default) =>
