@@ -61,6 +61,8 @@ public sealed record PersonContactLookupFilter(int PersonId)
 {
     /// <summary>Допустимые типы контактов; пустой набор означает все.</summary>
     public IReadOnlyList<int> TypeIds { get; init; } = [];
+    /// <summary>Тип владельца: 1 — родитель ЮЛ, 2 — потомок ФЛ.</summary>
+    public int OwnerPersonType { get; init; }
 }
 
 /// <summary>Источник контактов владельца с повторной проверкой GetById.</summary>
@@ -79,7 +81,7 @@ public sealed class PersonContactSelectDataSource(DbManager db, PersonContactLoo
     /// <inheritdoc />
     public Task<PersonContactLookup?> GetByIdAsync(int? id, CancellationToken cancellationToken = default) =>
         id is > 0 ? PersonLookupSelectionData.GetContactByIdAsync(db, filter.PersonId, filter.TypeIds,
-            id.Value, cancellationToken) : Task.FromResult<PersonContactLookup?>(null);
+            id.Value, filter.OwnerPersonType, cancellationToken) : Task.FromResult<PersonContactLookup?>(null);
 
     /// <inheritdoc />
     public void Dispose() => db.Dispose();
