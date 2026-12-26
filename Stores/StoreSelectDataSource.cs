@@ -51,6 +51,8 @@ public sealed class StoreSelectDataSource : IClaySelectDataSource<StoreOption,in
     /// <inheritdoc/>
     public async Task<ClaySelectResult<StoreOption>> SearchAsync(ClaySelectSearchRequest request, CancellationToken cancellationToken = default)
     {
+        if (_scope.Catalog==StoreCatalog.Type && request.Limit==StoreLookup.AllTypes)
+            return new() { Items=(await ReadAsync(request.SearchText,null,StoreLookup.AllTypes,cancellationToken)).ToList(), HasMore=false };
         if (request.Limit is < 1 or > 500) throw new ArgumentOutOfRangeException(nameof(request.Limit));
         var rows = await ReadAsync(request.SearchText,null,request.Limit+1,cancellationToken);
         return new() { Items=rows.Take(request.Limit).ToList(), HasMore=rows.Length>request.Limit };
