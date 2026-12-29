@@ -11,18 +11,20 @@ public sealed class BudgetLineParentSource(BudgetLineDirectory data, int actor, 
     public async Task<ClaySelectResult<BudgetLine>> SearchAsync(ClaySelectSearchRequest request,
         CancellationToken cancellationToken = default)
     {
-        var rows = await data.Read(actor, rootId, BudgetLineRead.Parents, cancellationToken, exclude);
-        var text = request.SearchText ?? "";
+        var text = (request.SearchText ?? "").Trim();
+        var rows = await data.Read(actor, rootId, BudgetLineRead.Parents, cancellationToken, exclude, phrase: text);
         var filtered = rows.Where(x => x.Name.Contains(text, StringComparison.CurrentCultureIgnoreCase) ||
             x.Id.ToString() == text).Take(request.Limit + 1).ToList();
-        return new() { Items = filtered.Take(request.Limit).ToList(), HasMore = filtered.Count > request.Limit };
+        return new() { Items = filtered.Take(request.Limit).ToList(), HasMore = rows.FirstOrDefault()?.Total > request.Limit };
     }
 
     /// <inheritdoc />
     public async Task<BudgetLine?> GetByIdAsync(int? id, CancellationToken cancellationToken = default)
     {
         if (id is not > 0) return null;
-        return (await data.Read(actor, rootId, BudgetLineRead.Parents, cancellationToken, exclude))
-            .SingleOrDefault(x => x.Id == id);
+        var selected = (await data.Read(actor, rootId, BudgetLineRead.Selected, cancellationToken, ids: [id.Value]))
+            .Single();
+        var branch = await data.Read(actor, rootId, BudgetLineRead.Branch, cancellationToken, exclude);
+        return branch.Any(x => x.Id == id.Value) ? null : selected;
     }
 }
