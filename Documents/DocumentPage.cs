@@ -106,7 +106,7 @@ public class DocumentPage<T>(DocumentSession<T> session,IDocumentActor actor,IDo
             var busy=Working || Session.Busy;
             var independent=Session.Companion?.IndependentChanges==true;
             var blocked=Session.Blocked;
-            var modifyDescription=!source.Editable && source.HasForm && source.Rights.Description;
+            var modifyDescription=!Session.ViewOnly && !source.Editable && source.HasForm && source.Rights.Description;
             var signingBlocked=blocked || Session.DescriptionEdit!=null || Session.Pending && source.HasForm;
             var ordinary=Session.Signature(SignatureKind.Ordinary);
             var final=Session.Signature(SignatureKind.Final);
@@ -131,7 +131,7 @@ public class DocumentPage<T>(DocumentSession<T> session,IDocumentActor actor,IDo
             return new(type.Code,source.Id,source.Actor,header.Caption(type,source.Id==0),Show(header),Show(original),
                 panel,new ClayChangeInfo(source.Audit.ChangedBy,source.Audit.Editor,source.Audit.BodyUtc??source.Audit.HeaderUtc),
                 Session.Revision,Session.Modified,Session.Editable,busy,blocked,Session.Unknown,Session.Conflict,Session.NeedsRead,
-                source.CanAttach,Session.CanDelete,independent,modifyDescription,Session.DescriptionEdit,Session.Pending,validation,
+                source.CanAttach && !Session.ViewOnly,Session.CanDelete,independent,modifyDescription,Session.DescriptionEdit,Session.Pending,validation,
                 HasAutomaticDescription,Manual,errors.Length>0 ? Field(errors[0].Path) : null,Session.PendingWrite?.Message,
                 source.Id>0 && !source.HasForm && !source.Rights.Description);
         }
@@ -153,7 +153,7 @@ public class DocumentPage<T>(DocumentSession<T> session,IDocumentActor actor,IDo
                 if (user.Id!=original.Actor) return null;
                 var editable=await archive.PresenceAsync(original,ct);
                 return editable==null ? null : new(user.Id,user.Name,
-                    editable.Value ? ClayPresenceActivity.Editing : ClayPresenceActivity.Viewing);
+                    editable.Value && !Session.ViewOnly ? ClayPresenceActivity.Editing : ClayPresenceActivity.Viewing);
             });
         }
     }
