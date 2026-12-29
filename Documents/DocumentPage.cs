@@ -13,13 +13,24 @@ public class DocumentPage<T>(DocumentSession<T> session,IDocumentActor actor,IDo
     private ClayPresenceTarget? _presence;
     private int _presenceId;
     private ClayDocumentDraftOwner? _draftOwner;
+    private long _draftRevision;
+    private bool _restoring;
 
     /// <inheritdoc/>
     public void AttachDraft(ClayDocumentDraftOwner owner,Func<CancellationToken,Task> protect)
     {
-        if (_draftOwner!=null && _draftOwner!=owner) throw new DocumentConflictException();
+        ArgumentNullException.ThrowIfNull(owner);
+        ArgumentNullException.ThrowIfNull(protect);
+        if (Session.Print || Session.Revoked || _draftOwner!=null && _draftOwner!=owner)
+            throw new DocumentConflictException();
+        if (_draftOwner==null) _draftRevision=owner.Revision;
         _draftOwner=owner;
-        Session.ProtectInputAsync=protect;
+        Session.ProtectInputAsync=ct=>
+        {
+            // До первого ожидания делаем прежний редактируемый снимок непригодным для передачи.
+            AdvanceDraft(owner);
+            return protect(ct);
+        };
     }
 
     /// <inheritdoc/>
@@ -27,17 +38,29 @@ public class DocumentPage<T>(DocumentSession<T> session,IDocumentActor actor,IDo
         error is DocumentRuleException denied && denied.Revokes(Session.Source.Id);
 
     /// <inheritdoc/>
-    public void RevokeAccess() => Session.RevokeAccess();
+    public void RevokeAccess()
+    {
+        if (!Session.Revoked) Session.RevokeAccess();
+        _retryDraft=null;
+        _retained=null;
+        _review=[];
+    }
 
     /// <inheritdoc/>
     public async Task<bool> CheckAccessAsync(CancellationToken ct)
     {
         var original=Session.Source;
-        if (Session.Revoked || (await actor.VerifyAsync(ct)).Id!=original.Actor) return false;
+        if (Session.Revoked) return false;
+        if ((await actor.VerifyAsync(ct)).Id!=original.Actor ||
+            Session.Unknown && Session.Companion is {} companion && !await companion.CanRetainAsync(ct))
+        {
+            RevokeAccess();
+            return false;
+        }
         if (original.Id==0) return true;
         var writable=await archive.PresenceAsync(original,ct);
         ct.ThrowIfCancellationRequested();
-        if (writable==null) return false;
+        if (writable==null) { RevokeAccess(); return false; }
         if (!writable.Value && original.Editable && (Session.Modified || Session.Busy)) Session.SetConflict();
         return true;
     }
@@ -74,13 +97,17 @@ public class DocumentPage<T>(DocumentSession<T> session,IDocumentActor actor,IDo
             var signingBlocked=blocked || Session.DescriptionEdit!=null || Session.Pending && source.HasForm;
             var ordinary=Session.Signature(SignatureKind.Ordinary);
             var final=Session.Signature(SignatureKind.Final);
-            var history=signs.History.Select(x=>new ClaySignatureRow(x.Fact.Id,x.Fact.Actor,x.Fact.EmployeeFor,
-                x.Fact.AtUtc,x.Text,x.ActorName,x.ForName,
-                x.Removable && Session.Signature(x.Fact.Kind,x.Fact.EmployeeFor,x.Fact.Id).Allowed,x.KindText)).ToImmutableArray();
+            var history=signs.History.Select(x=>
+            {
+                var fact=x.Fact;
+                var removal=fact.Id>0 && !Session.Print ? Session.Signature(fact.Kind,fact.EmployeeFor,fact.Id) : null;
+                return new ClaySignatureRow(fact.Id,fact.Actor,fact.EmployeeFor,fact.AtUtc,x.Text,x.ActorName,x.ForName,
+                    removal?.Allowed==true,x.KindText,removal?.Denial);
+            }).ToImmutableArray();
+            var explain=!Session.Print && (source.HasForm || source.Id==0);
             ClaySignaturePanel panel=new(history,!Session.Print && ordinary.Allowed,!Session.Print && final.Allowed,
                 signs.Signed,signs.Finished,source.HasForm,source.HasForm && signs.Representatives.IsEmpty,
-                Session.Modified,signingBlocked,source.HasForm && signs.Allows(SignatureKind.Final) ?
-                    final.Denial??ordinary.Denial : null);
+                Session.Modified,signingBlocked,explain?ordinary.Denial:null,explain?final.Denial:null);
             ClayDocumentHeader Show(DocumentHeader h) => new(h.Date,h.Name,h.Number,h.Description,type.HasName,
                 !type.AutoDate,type.NumberMode==NumberMode.Manual || type.NumberMode==NumberMode.Optional && original.Number.Length==0,
                 type.NumberMode==NumberMode.Optional && type.CanGenerate && original.Number.Length==0,
@@ -201,62 +228,122 @@ public class DocumentPage<T>(DocumentSession<T> session,IDocumentActor actor,IDo
         Dictionary<int,BasisChoice[]> Links,ImmutableArray<DocumentLink> LinkSource,Dictionary<string,string> Sections,
         Guid Owner,long Revision,DocumentPending? PendingWrite);
 
+    // Читается независимо от тела, секций и справочников. Неизвестный результат нельзя
+    // потерять даже при несовместимом формате одного из предметных реквизитов.
+    private sealed record DraftStamp(int Type,int Id,int Actor,Guid Owner,long Revision,DocumentPending? PendingWrite);
+    private string? _retryDraft;
     private SavedInput? _retained;
+    private ImmutableArray<string> _review=[];
+
+    private long AdvanceDraft(ClayDocumentDraftOwner owner)
+    {
+        if (_restoring || !owner.TryAdvance(_draftRevision)) throw new DocumentConflictException();
+        return ++_draftRevision;
+    }
 
     /// <inheritdoc/>
-    public virtual string Draft
+    public string Draft
     {
         get
         {
-            var revision=_draftOwner?.Advance()??0;
+            if (_draftOwner is not {} owner || Session.Revoked || Session.Print)
+                throw new DocumentConflictException();
+            // Не подменяем защищённый ввод чистой формой, пока повторяется проверка доступа.
+            if (_retryDraft!=null && owner.Revision==_draftRevision) return _retryDraft;
+            var revision=AdvanceDraft(owner);
             var value=_retained==null ? new SavedInput(Session.Source.Type.Code,Session.Source.Id,
                 Session.Source.Actor,Session.Source.Audit,Session.Input.Header,Session.Input.Body,Session.Raw,
                 Session.DescriptionEdit,Session.Companion?.AdditionalInput,Session.Input.Links.SaveInput(),
                 Session.Input.Links.Modified?Session.Source.Content.Links.Items:[],Session.Input.Sections.SaveInput(),
-                _draftOwner?.Instance??Guid.Empty,revision,Session.PendingWrite) : _retained with { Revision=revision };
+                owner.Instance,revision,Session.PendingWrite) : _retained with { Revision=revision };
             return JsonSerializer.Serialize(value);
         }
     }
 
     /// <inheritdoc/>
-    public IEnumerable<string> UnconfirmedInput
+    public IEnumerable<string> UnconfirmedInput => !Session.Unknown || Session.Revoked || _retryDraft!=null ? [] :
+        _retained!=null ? _review : Session.Companion?.ForReview(Session.Companion.AdditionalInput)??[];
+
+    private IEnumerable<string> Review(SavedInput input)
     {
-        get
-        {
-            if (!Session.Unknown || Session.Revoked) yield break;
-            if (_retained is {} input)
-            {
-                yield return $"Дата документа — {input.Header.Date:dd.MM.yyyy}";
-                if (Session.Source.Type.HasName) yield return $"Название — {input.Header.Name}";
-                yield return $"Номер — {input.Header.Number}";
-                yield return $"Описание — {input.Description??input.Header.Description}";
-                foreach(var value in Session.Fields.ForReview(input.Body)) yield return value;
-                foreach(var raw in input.Raw) yield return $"Непринятый ввод ({raw.Key}) — {raw.Value}";
-                foreach(var link in input.Links) yield return $"Основания поля №{link.Key} — {string.Join(", ",link.Value.Select(x=>x.Id))}";
-                foreach(var section in input.Sections.Keys) yield return $"Сохранён локальный состав «{section}».";
-            }
-            if (Session.Companion is {} companion)
-                foreach(var row in companion.ForReview(_retained?.Extra??companion.AdditionalInput)) yield return row;
-        }
+        yield return $"Дата документа — {input.Header.Date:dd.MM.yyyy}";
+        if (input.Raw.TryGetValue("date",out var date)) yield return $"Непринятый ввод (дата документа) — {date}";
+        if (Session.Source.Type.HasName && input.Header.Name.Length>0) yield return $"Название — {input.Header.Name}";
+        if (input.Header.Number.Length>0) yield return $"Номер — {input.Header.Number}";
+        yield return $"Описание — {input.Description??input.Header.Description}";
+        string? RawField(int id) => input.Raw.GetValueOrDefault(Field(id.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        foreach(var value in Session.Fields.ForReview(input.Body,RawField)) yield return value;
+        foreach(var link in Session.Source.Content.Links.ForReview(input.Links)) yield return link;
+        foreach(var row in Session.Source.Content.Sections.ForReview(input.Sections,input.Raw)) yield return row;
+        if (Session.Companion is {} companion)
+            foreach(var row in companion.ForReview(input.Extra)) yield return row;
     }
 
     /// <inheritdoc/>
-    public virtual async Task RestoreAsync(string draft,CancellationToken ct)
+    public async Task RestoreAsync(string draft,CancellationToken ct)
     {
-        var input=JsonSerializer.Deserialize<SavedInput>(draft);
         var source=Session.Source;
-        if (input==null || input.Id!=source.Id || input.Actor!=source.Actor || input.Type!=source.Type.Code ||
-            input.Owner!=(_draftOwner?.Instance??Guid.Empty) || input.Revision!=(_draftOwner?.Revision??0) ||
-            Session.Blocked || Session.Modified)
+        if (_draftOwner is not {} owner || _restoring || Session.Busy || Session.Revoked || Session.Print ||
+            Session.Blocked && (_retryDraft==null || _retryDraft!=draft) ||
+            JsonSerializer.Deserialize<DraftStamp>(draft) is not {} stamp ||
+            stamp.Id!=source.Id || stamp.Actor!=source.Actor || stamp.Type!=source.Type.Code ||
+            stamp.Owner!=owner.Instance || stamp.Revision<=0 || stamp.Revision!=owner.Revision ||
+            stamp.PendingWrite==null && Session.Modified)
             throw new DocumentConflictException();
-        // До явной сверки не смешиваем локальный ввод и версию, которую вернуло новое чтение.
-        if (input.PendingWrite!=null) _retained=input;
-        if (input.PendingWrite!=null && (input.Audit!=source.Audit || !Session.Editable && input.Description==null))
+
+        // Модель уже открыта с проверкой доступа к конкретной цели. Защита сессии предшествует
+        // даже повторной проверке допуска. При сбое ничего из локального ввода не публикуется.
+        if (stamp.PendingWrite is {} pending)
         {
-            // Архив мог измениться. Ни совпадение, ни отсутствие видимой строки не доказывают исход команды.
-            Session.BlockUncertain(input.PendingWrite);
-            return;
+            Session.BlockUncertain(pending);
+            _retryDraft=draft;
         }
+        _draftRevision=stamp.Revision;
+        _restoring=true;
+        try
+        {
+            if (!await CheckAccessAsync(ct))
+                throw new DocumentRuleException("Доступ к документу отозван.",true,source.Id);
+            RequireCurrent();
+            var input=JsonSerializer.Deserialize<SavedInput>(draft)??throw new DocumentConflictException();
+            if (stamp.PendingWrite!=null)
+            {
+                // Ни совпавший аудит, ни более новая строка не доказывают исход отправки.
+                // Сверка не меняет подтверждённую модель и не требует зависимых запросов.
+                var review=Review(input).ToImmutableArray();
+                RequireCurrent();
+                _retained=input;
+                _review=review;
+                _retryDraft=null;
+                return;
+            }
+            if (Session.Modified || Session.Blocked) throw new DocumentConflictException();
+            await RestoreEditableAsync(input,source,ct);
+            RequireCurrent();
+        }
+        catch(Exception ex) when (AccessLost(ex))
+        {
+            RevokeAccess();
+            throw;
+        }
+        catch
+        {
+            // Частично восстановленные поля не должны стать доступным для отправки черновиком.
+            if (!Session.Unknown && (Session.Modified || owner.Revision!=stamp.Revision)) Session.SetConflict();
+            throw;
+        }
+        finally { _restoring=false; }
+
+        void RequireCurrent()
+        {
+            ct.ThrowIfCancellationRequested();
+            if (owner.Revision!=stamp.Revision || !ReferenceEquals(source,Session.Source) || Session.Revoked)
+                throw new DocumentConflictException();
+        }
+    }
+
+    private async Task RestoreEditableAsync(SavedInput input,DocumentSnapshot<T> source,CancellationToken ct)
+    {
         if (input.Audit!=source.Audit) throw new DocumentConflictException();
         if (input.Description!=null) Session.EditDescription(input.Description);
         else if (Session.Editable)
@@ -272,7 +359,13 @@ public class DocumentPage<T>(DocumentSession<T> session,IDocumentActor actor,IDo
             if (Session.Companion!=null) await Session.Companion.RestoreInputAsync(input.Extra,ct);
         }
         else throw new DocumentConflictException();
-        if (input.PendingWrite!=null) Session.BlockUncertain(input.PendingWrite);
-        else if (!Session.Unknown) await Session.ValidateAsync(ct);
+        if (!Session.Unknown)
+        {
+            await OnInputRestoredAsync(ct);
+            await Session.ValidateAsync(ct);
+        }
     }
+
+    /// <summary>Зависимая проекция только после восстановления обычного, редактируемого ввода.</summary>
+    protected virtual Task OnInputRestoredAsync(CancellationToken ct) => Task.CompletedTask;
 }
