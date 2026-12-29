@@ -26,9 +26,11 @@ public class DocumentPage<T>(DocumentSession<T> session,IDocumentActor actor,IDo
         if (_draftOwner==null) _draftRevision=owner.Revision;
         _draftOwner=owner;
         var protecting=false;
+        var signing=false;
         Session.ReleaseProtection=()=>
         {
-            if (protecting) owner.Forget(_draftRevision);
+            if (protecting && signing) owner.FinishSignature(_draftRevision);
+            else if (protecting) owner.Forget(_draftRevision);
             protecting=false;
         };
         Session.ProtectInputAsync=async ct=>
@@ -37,6 +39,7 @@ public class DocumentPage<T>(DocumentSession<T> session,IDocumentActor actor,IDo
             if (owner.ProtectedInput!=null) throw new DocumentConflictException();
             AdvanceDraft(owner);
             protecting=true;
+            signing=Session.PendingWrite?.Phase==DocumentPhase.Signing;
             await protect(ct);
             owner.Delivered(_draftRevision);
         };
