@@ -25,11 +25,20 @@ public class DocumentPage<T>(DocumentSession<T> session,IDocumentActor actor,IDo
             throw new DocumentConflictException();
         if (_draftOwner==null) _draftRevision=owner.Revision;
         _draftOwner=owner;
-        Session.ProtectInputAsync=ct=>
+        var protecting=false;
+        Session.ReleaseProtection=()=>
+        {
+            if (protecting) owner.Forget(_draftRevision);
+            protecting=false;
+        };
+        Session.ProtectInputAsync=async ct=>
         {
             // До первого ожидания делаем прежний редактируемый снимок непригодным для передачи.
+            if (owner.ProtectedInput!=null) throw new DocumentConflictException();
             AdvanceDraft(owner);
-            return protect(ct);
+            protecting=true;
+            await protect(ct);
+            owner.Delivered(_draftRevision);
         };
     }
 
@@ -41,6 +50,7 @@ public class DocumentPage<T>(DocumentSession<T> session,IDocumentActor actor,IDo
     public void RevokeAccess()
     {
         if (!Session.Revoked) Session.RevokeAccess();
+        _draftOwner?.Forget();
         _retryDraft=null;
         _retained=null;
         _review=[];
@@ -256,7 +266,9 @@ public class DocumentPage<T>(DocumentSession<T> session,IDocumentActor actor,IDo
                 Session.DescriptionEdit,Session.Companion?.AdditionalInput,Session.Input.Links.SaveInput(),
                 Session.Input.Links.Modified?Session.Source.Content.Links.Items:[],Session.Input.Sections.SaveInput(),
                 owner.Instance,revision,Session.PendingWrite) : _retained with { Revision=revision };
-            return JsonSerializer.Serialize(value);
+            var text=JsonSerializer.Serialize(value);
+            owner.Issue(revision,value.PendingWrite==null ? null : text);
+            return text;
         }
     }
 
@@ -283,12 +295,14 @@ public class DocumentPage<T>(DocumentSession<T> session,IDocumentActor actor,IDo
     public async Task RestoreAsync(string draft,CancellationToken ct)
     {
         var source=Session.Source;
+        var highWater=_draftOwner?.Revision;
         if (_draftOwner is not {} owner || _restoring || Session.Busy || Session.Revoked || Session.Print ||
             Session.Blocked && (_retryDraft==null || _retryDraft!=draft) ||
             JsonSerializer.Deserialize<DraftStamp>(draft) is not {} stamp ||
             stamp.Id!=source.Id || stamp.Actor!=source.Actor || stamp.Type!=source.Type.Code ||
-            stamp.Owner!=owner.Instance || stamp.Revision<=0 || stamp.Revision!=owner.Revision ||
-            stamp.PendingWrite==null && Session.Modified)
+            stamp.Owner!=owner.Instance || stamp.Revision<=0 ||
+            (stamp.PendingWrite!=null ? !owner.MatchesProtected(draft,stamp.Revision) :
+                owner.ProtectedInput!=null || stamp.Revision!=owner.Revision || Session.Modified))
             throw new DocumentConflictException();
 
         // Модель уже открыта с проверкой доступа к конкретной цели. Защита сессии предшествует
@@ -298,7 +312,8 @@ public class DocumentPage<T>(DocumentSession<T> session,IDocumentActor actor,IDo
             Session.BlockUncertain(pending);
             _retryDraft=draft;
         }
-        _draftRevision=stamp.Revision;
+        // При потере доставки текст может быть старше верхней границы выдачи. CAS не откатываем.
+        _draftRevision=highWater!.Value;
         _restoring=true;
         try
         {
@@ -312,6 +327,7 @@ public class DocumentPage<T>(DocumentSession<T> session,IDocumentActor actor,IDo
                 // Сверка не меняет подтверждённую модель и не требует зависимых запросов.
                 var review=Review(input).ToImmutableArray();
                 RequireCurrent();
+                if (stamp.Revision==_draftRevision) owner.Delivered(_draftRevision);
                 _retained=input;
                 _review=review;
                 _retryDraft=null;
@@ -329,7 +345,7 @@ public class DocumentPage<T>(DocumentSession<T> session,IDocumentActor actor,IDo
         catch
         {
             // Частично восстановленные поля не должны стать доступным для отправки черновиком.
-            if (!Session.Unknown && (Session.Modified || owner.Revision!=stamp.Revision)) Session.SetConflict();
+            if (!Session.Unknown && (Session.Modified || owner.Revision!=_draftRevision)) Session.SetConflict();
             throw;
         }
         finally { _restoring=false; }
@@ -337,7 +353,7 @@ public class DocumentPage<T>(DocumentSession<T> session,IDocumentActor actor,IDo
         void RequireCurrent()
         {
             ct.ThrowIfCancellationRequested();
-            if (owner.Revision!=stamp.Revision || !ReferenceEquals(source,Session.Source) || Session.Revoked)
+            if (owner.Revision!=_draftRevision || !ReferenceEquals(source,Session.Source) || Session.Revoked)
                 throw new DocumentConflictException();
         }
     }
