@@ -23,10 +23,11 @@ public sealed class ProjectSelectDataSource : IClaySelectDataSource<BusinessProj
     {
         var rows = await _directory.Read(_actor, ProjectArea.Full, ProjectRead.Filter, cancellationToken,
             phrase: request.SearchText);
+        var matches = rows.Where(x => x.Match).ToArray();
         return new()
         {
-            Items = rows.Take(request.Limit).ToArray(),
-            HasMore = rows.Length > request.Limit
+            Items = matches.Take(request.Limit).ToArray(),
+            HasMore = matches.Length > request.Limit
         };
     }
 
